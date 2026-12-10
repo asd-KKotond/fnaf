@@ -1,31 +1,57 @@
 ﻿using System;
-using System.Linq;
 
-// The player's viewpoint at the desk.
 class Camera
 {
     const double TurnStep = 0.25;
 
-    public double X { get; } = 10.5;   // desk position in the office
-    public double Y { get; } = 4.5;
-    public double Angle { get; private set; } = -Math.PI / 2;   // start facing the monitors
+    public double X { get; }
+    public double Y { get; }
+    public double Angle { get; private set; }
 
-    public void TurnLeft() => Angle = Normalize(Angle - TurnStep);
-    public void TurnRight() => Angle = Normalize(Angle + TurnStep);
-    public void LookAt(double angle) => Angle = Normalize(angle);
+    public Camera(double x, double y, double angle)
+    {
+        X = x;
+        Y = y;
+        Angle = Normalize(angle);
+    }
 
-    public bool FacingHall(Hallway hall) => Math.Abs(Normalize(hall.Direction - Angle)) < 0.5;
+    public void TurnLeft()
+    {
+        Angle = Normalize(Angle - TurnStep);
+    }
+
+    public void TurnRight()
+    {
+        Angle = Normalize(Angle + TurnStep);
+    }
+
+    public void LookAt(double angle)
+    {
+        Angle = Normalize(angle);
+    }
+
+    public bool FacingHall(Hallway hall)
+    {
+        return Math.Abs(Normalize(hall.Direction - Angle)) < 0.5;
+    }
 
     public string Compass()
     {
-        var dirs = new (double a, string name)[]
+        string[] names = { "East", "South", "West", "North" };
+        double[] angles = { 0, Math.PI / 2, Math.PI, -Math.PI / 2 };
+
+        string best = names[0];
+        double bestDiff = double.MaxValue;
+        for (int i = 0; i < angles.Length; i++)
         {
-            (0.0, "East (right hall)"),
-            (Math.PI / 2, "South (back wall)"),
-            (Math.PI, "West (left hall)"),
-            (-Math.PI / 2, "North (monitors)")
-        };
-        return dirs.OrderBy(d => Math.Abs(Normalize(d.a - Angle))).First().name;
+            double diff = Math.Abs(Normalize(angles[i] - Angle));
+            if (diff < bestDiff)
+            {
+                bestDiff = diff;
+                best = names[i];
+            }
+        }
+        return best;
     }
 
     public static double Normalize(double a)

@@ -1,23 +1,22 @@
-﻿// The monitor room, and nothing else.
-// '#' = wall, '.' = floor, 'L' / 'R' = doors (solid only when closed).
-class World
+﻿class World
 {
     static readonly string[] Map =
     {
         "#####################",
         "#######.......#######",
         "#######.......#######",
-        "#######.......#######",
-        "######L.......R######",
-        "#######.......#######",
+        "......#.......#......",
+        "......L.......R......",
+        "......#.......#......",
         "#######.......#######",
         "#######.......#######",
         "#####################",
     };
 
-    readonly Hallway left, right;
+    readonly IDoor left;
+    readonly IDoor right;
 
-    public World(Hallway left, Hallway right)
+    public World(IDoor left, IDoor right)
     {
         this.left = left;
         this.right = right;
@@ -26,15 +25,18 @@ class World
     public int Width => Map[0].Length;
     public int Height => Map.Length;
 
-    public char Tile(int x, int y) =>
-        x < 0 || y < 0 || y >= Map.Length || x >= Map[0].Length ? '#' : Map[y][x];
+    public char Tile(int x, int y)
+    {
+        if (x < 0 || y < 0 || y >= Map.Length || x >= Map[0].Length) return '#';
+        return Map[y][x];
+    }
 
     public bool Blocks(int x, int y)
     {
         char c = Tile(x, y);
         if (c == '#') return true;
-        if (c == 'L') return left.DoorClosed;
-        if (c == 'R') return right.DoorClosed;
+        if (c == 'L') return left.IsClosed;
+        if (c == 'R') return right.IsClosed;
         return false;
     }
 }

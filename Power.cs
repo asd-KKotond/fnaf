@@ -1,5 +1,5 @@
-﻿// Tracks remaining power and draws the power bar.
-using System;
+﻿using System;
+
 class Power
 {
     public double Level { get; private set; } = 100;
@@ -7,7 +7,10 @@ class Power
 
     public void Drain(double amount)
     {
-        if (!IsOut) Level = Math.Max(0, Level - amount);
+        if (!IsOut)
+        {
+            Level = Math.Max(0, Level - amount);
+        }
     }
 
     public string Bar()

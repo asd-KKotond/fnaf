@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 
-// Coordinates the world, camera, renderer, monitor, animatronics, and turn loop.
 class Game
 {
     const int TurnsPerHour = 15;
@@ -16,7 +15,7 @@ class Game
     public Hallway Left { get; } = new Hallway("Left Hall", true);
     public Hallway Right { get; } = new Hallway("Right Hall", false);
     public Power Power { get; } = new Power();
-    public Camera Camera { get; } = new Camera();
+    public Camera Camera { get; } = new Camera(10.5, 4.5, -Math.PI / 2);
     public World World { get; }
     public Renderer3D Renderer { get; }
     public List<Animatronic> Animatronics { get; }
@@ -43,9 +42,11 @@ class Game
         };
     }
 
-    public void Say(string text) => messages.Add(text);
+    public void Say(string text)
+    {
+        messages.Add(text);
+    }
 
-    // Called by animatronics that reach an open door. Only the first call matters.
     public void Jumpscare(Animatronic a)
     {
         if (killer == null) killer = a;
@@ -61,7 +62,7 @@ class Game
         while (true)
         {
             Render();
-            var key = Console.ReadKey(true).Key;
+            ConsoleKey key = Console.ReadKey(true).Key;
             if (key == ConsoleKey.Escape) return;
 
             if (HandleKey(key)) TakeTurn();
@@ -79,9 +80,6 @@ class Game
         }
     }
 
-    // ----- Input -----
-
-    // Returns true if the action uses up a turn.
     bool HandleKey(ConsoleKey key)
     {
         if (MonitorOpen) return HandleMonitorKey(key);
@@ -99,12 +97,17 @@ class Game
                 return false;
 
             case ConsoleKey.S:
-                Camera.LookAt(-Math.PI / 2);   // face the desk
+                Camera.LookAt(-Math.PI / 2);
                 return false;
 
-            case ConsoleKey.Q: return ToggleDoor(Left);
-            case ConsoleKey.E: return ToggleDoor(Right);
-            case ConsoleKey.L: return FlashLight();
+            case ConsoleKey.Q:
+                return ToggleDoor(Left);
+
+            case ConsoleKey.E:
+                return ToggleDoor(Right);
+
+            case ConsoleKey.L:
+                return FlashLight();
 
             case ConsoleKey.Spacebar:
                 MonitorOpen = true;
@@ -120,11 +123,20 @@ class Game
         }
     }
 
-    // Keys while the camera monitor is open. Switching cameras uses a turn.
     bool HandleMonitorKey(ConsoleKey key)
     {
         switch (key)
         {
+            case ConsoleKey.A:
+            case ConsoleKey.LeftArrow:
+                monitor.Pan(-1);
+                return false;
+
+            case ConsoleKey.D:
+            case ConsoleKey.RightArrow:
+                monitor.Pan(1);
+                return false;
+
             case ConsoleKey.D1:
             case ConsoleKey.NumPad1:
                 monitor.Select(0);
@@ -162,9 +174,14 @@ class Game
         }
 
         hall.Toggle();
-        Say(hall.DoorClosed
-            ? $"You slam the {hall.Name.ToLower()} door shut."
-            : $"You open the {hall.Name.ToLower()} door.");
+        if (hall.IsClosed)
+        {
+            Say("You slam the " + hall.Name.ToLower() + " door shut.");
+        }
+        else
+        {
+            Say("You open the " + hall.Name.ToLower() + " door.");
+        }
         return true;
     }
 
@@ -176,9 +193,9 @@ class Game
             return false;
         }
 
-        Hallway hall = Camera.FacingHall(Left) ? Left
-                     : Camera.FacingHall(Right) ? Right
-                     : null;
+        Hallway hall = null;
+        if (Camera.FacingHall(Left)) hall = Left;
+        else if (Camera.FacingHall(Right)) hall = Right;
 
         if (hall == null)
         {
@@ -187,11 +204,9 @@ class Game
         }
 
         FlashedHall = hall;
-        Say($"You flash the light down the {hall.Name.ToLower()}...");
+        Say("You flash the light down the " + hall.Name.ToLower() + "...");
         return true;
     }
-
-    // ----- Turn logic -----
 
     void TakeTurn()
     {
@@ -207,12 +222,12 @@ class Game
 
         if (Power.IsOut && !wasOut)
         {
-            Left.ForceOpen();
-            Right.ForceOpen();
+            Left.Open();
+            Right.Open();
             Say("POWER OUT! The doors are stuck open and they're moving faster!");
         }
 
-        foreach (var a in Animatronics)
+        foreach (Animatronic a in Animatronics)
         {
             a.Update(this);
             if (killer != null) break;
@@ -220,8 +235,6 @@ class Game
 
         FlashedHall = null;
     }
-
-    // ----- Screens -----
 
     void ShowIntro()
     {
@@ -234,7 +247,8 @@ class Game
         Console.WriteLine("  Q / E            close left / right door");
         Console.WriteLine("  L                flash light at the door you're facing");
         Console.WriteLine("  Space            open / close the cameras");
-        Console.WriteLine("  1 2 3            switch cameras (while the monitor is open)");
+        Console.WriteLine("  A / D            look around (while the cameras are open)");
+        Console.WriteLine("  1 2 3            switch cameras (while the cameras are open)");
         Console.WriteLine("  W                wait     Esc  quit");
         Console.WriteLine();
         Console.WriteLine("Tip: maximize the window, or press F11 in Windows Terminal.");
@@ -245,47 +259,65 @@ class Game
 
     void Render()
     {
+        Console.SetCursorPosition(0, 0);
         if (MonitorOpen)
         {
-            Console.SetCursorPosition(0, 0);
-            foreach (var line in monitor.Build(this))
-                Console.WriteLine(line);
+            RenderMonitorView();
         }
         else
         {
-            Renderer.Draw(Camera, Animatronics);
+            Renderer.Draw(Camera, Animatronics, true);
             Renderer.Present();
         }
 
         Console.SetCursorPosition(0, Renderer3D.Height);
-        Line($"{HourNames[Hour]}   Power [{Power.Bar()}] {(int)Power.Level}%   Facing: {Camera.Compass()}");
-        Line($"Left door: {Left.Status}   Right door: {Right.Status}");
-        Line(MonitorOpen
-            ? "[1/2/3] Camera   [Space] Close monitor   [Esc] Quit"
-            : "[A/D] Turn  [S] Desk  [Q] Left door  [E] Right door  [L] Flash  [Space] Cameras  [W] Wait  [Esc] Quit");
+        if (MonitorOpen)
+        {
+            Line(HourNames[Hour] + "   " + monitor.Title + "   facing " + monitor.Facing + "   Power [" + Power.Bar() + "] " + (int)Power.Level + "%");
+            Line(monitor.Summary(this));
+            Line("[A/D] Look around   [1/2/3] Switch cam   [Space] Close monitor   [Esc] Quit");
+        }
+        else
+        {
+            Line(HourNames[Hour] + "   Power [" + Power.Bar() + "] " + (int)Power.Level + "%   Facing: " + Camera.Compass());
+            Line("Left door: " + Left.Status + "   Right door: " + Right.Status);
+            Line("[A/D] Turn  [S] Desk  [Q] Left door  [E] Right door  [L] Flash  [Space] Cameras  [W] Wait  [Esc] Quit");
+        }
 
-        // Show the three most recent messages
         int start = Math.Max(0, messages.Count - 3);
         for (int i = 0; i < 3; i++)
+        {
             Line(start + i < messages.Count ? "> " + messages[start + i] : "");
+        }
 
         messages.Clear();
     }
 
-    static void Line(string s) => Console.WriteLine(s.PadRight(Renderer3D.Width));
+    void RenderMonitorView()
+    {
+        if (monitor.ShowingStage)
+        {
+            foreach (string line in monitor.BuildStage(this, Renderer3D.Height))
+            {
+                Console.WriteLine(line);
+            }
+        }
+        else
+        {
+            Renderer.Draw(monitor.CurrentFeed, Animatronics, false);
+            Renderer.Present();
+        }
+    }
+
+    static void Line(string s)
+    {
+        if (s.Length > Renderer3D.Width) s = s.Substring(0, Renderer3D.Width);
+        Console.WriteLine(s.PadRight(Renderer3D.Width));
+    }
 
     void ShowJumpscare()
     {
-        Console.Clear();
-        Console.ForegroundColor = ConsoleColor.Red;
-        Console.WriteLine(@"
-      .-""""""-.
-     /  O    O  \
-    |     __     |
-     \   \__/   /
-      '-......-'");
-        Console.WriteLine();
-        Console.WriteLine($"{killer.Name} got you. GAME OVER.");
+        JumpscareScreen.Play(killer);
         Console.ResetColor();
         Console.ReadKey(true);
     }
